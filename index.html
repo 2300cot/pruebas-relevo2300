@@ -135,13 +135,25 @@
   }
   .char-counter.over{ color:#b3261e; font-weight:700; }
   .row2{ display:grid; grid-template-columns: auto 1fr; gap:8px; }
-  .row3{ display:grid; grid-template-columns: 1fr 1fr 1.2fr; gap:6px; }
-
+  .row3{ display:grid; grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,.62fr) minmax(0,2fr); gap:6px; }
+  .row3.sin-litros{ grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,2fr); }
+  @media (max-width:560px){
+    .row3{ grid-template-columns: 1.1fr 1fr 1.2fr .8fr; }
+    .row3.sin-litros{ grid-template-columns: 1fr 1fr 1fr; }
+    .row3 > :last-child{ grid-column: 1 / -1; }
+  }
+  .field select.litros-select{ padding-left:4px; padding-right:4px; }
+  .field select.litros-select:disabled{ opacity:.55; }
   .field.dirty input, .field.dirty select, .field.dirty .rich-field{
     border-color:#b4790f; background:#fff8ec;
   }
   .field.saved input, .field.saved select, .field.saved .rich-field{
     border-color: var(--ok);
+  }
+
+  .field.error input, .field.error select, .field.error .rich-field,
+  .bed-title .especialidad-select.error{
+    border-color:#b3261e !important; background:#fdecea;
   }
 
   /* ===== ALINEACIÓN HORIZONTAL SV / CD ===== */
@@ -157,6 +169,21 @@
   }
   .date-input{ width:58px !important; flex:none !important; text-align:center; padding:3px !important; font-size:.8rem !important; }
   .alergia-select{ width:auto; min-width:0; padding-left:4px; padding-right:4px; }
+
+  /* ===== VÍA con letra más pequeña en las opciones combinadas (salin / NPT) ===== */
+  .via-select.combinada{ font-size:.72rem; }
+
+  /* ===== O2: azul celeste claro cuando hay un tipo seleccionado ===== */
+  .field select.o2-select.con-valor, .field select.litros-select.con-valor{ background-color:#c9edfb; }
+
+  /* ===== DIETA dentro de OTROS ===== */
+  .field label.otros-label{ display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  .otros-selects{ display:flex; gap:4px; align-items:center; }
+  .field .dieta-select{
+    width:auto; max-width:190px; padding:2px 4px; font-size:.72rem;
+    text-transform:none; letter-spacing:0; color:var(--texto);
+    border:1px solid var(--gris-borde); border-radius:6px; background:#fdfdfd;
+  }
 
   /* ===== BARRA FLOTANTE DE FORMATO ===== */
   #selectionToolbar{
@@ -242,7 +269,7 @@
 </div>
 
 <script>
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyblr6EkgzybTV0Y9ZBYI803QLkh6eJEAcfojVCPZvrIBJSNuKPhQ3cOhT9zlspe5ry/exec';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzYzFFj22bVm09eRS9G5N_lAdZsJstG68BBxddFKLYu2U3CH-Ce3wy3SGkt6vgNOEsP/exec';
 
 const FIELD_LABELS = {
   nombre: 'Nombre (edad)',
@@ -259,7 +286,7 @@ const FIELD_LABELS = {
 };
 
 const RICHTEXT_FIELDS = ['nombre', 'jc', 'ap', 'pte', 'otros', 'alergiaDetalle'];
-const ESPECIALIDADES = ['', 'COT', 'CIR', 'MI', 'URO', 'NEU', 'DIG', 'CAR', 'OFT', 'DER', 'ORL', 'NEFR'];
+const ESPECIALIDADES = ['', 'CIR', 'COT', 'MI', 'URO', 'NEU', 'DIG', 'CAR', 'OFT', 'DER', 'ORL', 'NEFR'];
 
 const ESPECIALIDAD_COLORS = {
   COT: '#d6ebff', CIR: '#ffd6ec', MI: '#ffe9c7', URO: '#fff9d6',
@@ -267,13 +294,45 @@ const ESPECIALIDAD_COLORS = {
   DER: '#f0d6ff', ORL: '#e3ffd6', NEFR: '#ffe0d6'
 };
 
-const VIA_TIPOS = ['', 'VVP', 'VVC', 'VO', 'PICC', 'Reservorio'];
+const VIA_TIPOS = ['', 'VVP', 'VVC', 'VO', 'PICC', 'Port-a-cath', 'VP salin', 'VC salin', 'PICC salin', 'VP+NPT', 'VC+NPT'];
 const VIA_COLORS = {
-  VVP: '#d6ffe0', VVC: '#d6ebff', VO: '#e6e6e6', PICC: '#ffe4c7', RESERVORIO: '#ffd6d6'
+  VVP: '#d6ffe0', 'VP SALIN': '#d6ffe0', 'VP+NPT': '#d6ffe0',     // VP = mismo verde que VVP
+  VVC: '#d6ebff', 'VC SALIN': '#d6ebff', 'VC+NPT': '#d6ebff',     // VC = mismo azul que VVC
+  VO: '#e6e6e6', PICC: '#ffe4c7', 'PICC SALIN': '#ffe4c7', 'PORT-A-CATH': '#ffd6d6'      // PICC salin = mismo color que PICC
+};
+// Nombres antiguos que pueda haber ya escritos en el Sheet -> nombre actual
+const VIA_ANTIGUAS = {
+  'reservorio': 'Port-a-cath', 'porta': 'Port-a-cath', 'port-a-cath': 'Port-a-cath',
+  'vvp salin': 'VP salin', 'vvc salin': 'VC salin', 'vvp+npt': 'VP+NPT', 'vvc+npt': 'VC+NPT',
+  'picc sal': 'PICC salin'
 };
 
+// Texto sin tildes, en minúsculas y con espacios simples (para comparar sin fallos)
+function norm(s){
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+// ===== DIETAS (desplegable dentro de OTROS) =====
+const DIETAS_BASE = ['líquida', 'túrmix', 'semiblanda', 'blanda', 'basal'];
+const DIETAS_EXTRA = ['', ' coro', ' dm', ' prot hepática', ' prot renal'];
+// Pasos previos a la dieta líquida (sin variantes): van al principio del desplegable
+const DIETAS_PREVIAS = ['absoluta', 'líquidos claros', 'tolerancia'];
+const DIETAS = DIETAS_PREVIAS.slice();
+DIETAS_BASE.forEach(b => DIETAS_EXTRA.forEach(x => DIETAS.push(b + x)));
+
+// Tipos de oxígeno (desplegable "O2" dentro de OTROS)
+const O2_TIPOS = ['GN', 'VMK', 'Reservorio'];
+// Litros de O2 (celda propia junto al O2)
+const LITROS_TIPOS = ['2L', '3L', '4L', '5L', '6L', '7L', '8L', '9L', '10L'];
+
+// Detecta "<prefijo>: <tipo>" en el texto (también el que ya estaba escrito a mano)
+function lineaRegex(prefijoPatron, opciones){
+  const alts = opciones.slice().sort((a, b) => b.length - a.length).map(d =>
+    d.replace(/í/g, '[íi]').replace(/á/g, '[áa]').replace(/ú/g, '[úu]').replace(/ /g, '\\s+'));
+  return new RegExp(prefijoPatron + ':\\s*(' + alts.join('|') + ')(?![A-Za-zÁÉÍÓÚáéíóúñ])', 'i');
+}
+
 let roomsData = [];
-let saveTimers = {};
 
 let capacities = { 
   nombre: 45,
@@ -283,37 +342,124 @@ let capacities = {
   otros: 150 
 };
 
-function getPin(){ return sessionStorage.getItem('relevoPin') || ''; }
+// ===== PIN: se pide SIEMPRE al abrir o recargar la web. Durante el uso se
+// mantiene en memoria (no te echa mientras trabajas). Solo se vuelve a pedir
+// si el servidor lo rechaza. =====
+const PIN_KEY = 'relevoPin2300';   // claves propias de esta unidad (no se mezclan con las de otras webs del mismo dominio)
+let currentPin = '';
+function getPin(){ return currentPin; }
+function setPin(pin){
+  currentPin = pin;
+  try{ sessionStorage.setItem(PIN_KEY, pin); }catch(e){}   // solo para validar la copia rápida (ver abajo)
+}
+function clearPin(){
+  currentPin = '';
+  try{ sessionStorage.removeItem(PIN_KEY); }catch(e){}
+}
+// limpieza de la versión anterior, que guardaba el PIN en el dispositivo
+try{ localStorage.removeItem(PIN_KEY); }catch(e){}
 
-async function loadData(){
-  setStatus('Cargando…', '');
+// ===== Copia de los últimos datos (solo mientras la pestaña esté abierta)
+// para pintar la web al instante y refrescar en segundo plano =====
+const CACHE_KEY = 'relevoCache2300';
+let cacheTimer = null;
+function saveDataCache(){
+  try{ sessionStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), pin: currentPin, data: roomsData })); }catch(e){}
+}
+function saveDataCacheSoon(){ clearTimeout(cacheTimer); cacheTimer = setTimeout(saveDataCache, 500); }
+function loadDataCache(){
   try{
-    const res = await fetch(APPS_SCRIPT_URL + '?action=read&pin=' + encodeURIComponent(getPin()));
-    const json = await res.json();
-    if(!json.ok){
-      if(json.error === 'PIN incorrecto'){
-        sessionStorage.removeItem('relevoPin');
-        showLock('PIN incorrecto. Inténtalo de nuevo.');
-        return false;
-      }
-      throw new Error(json.error || 'Error desconocido');
-    }
-    roomsData = json.data;
-    if(json.capacities) capacities = Object.assign(capacities, json.capacities);
-    render();
-    setStatus('Actualizado', 'ok');
-    document.getElementById('lastSync').textContent = 'Última actualización: ' + new Date().toLocaleTimeString('es-ES');
-    return true;
+    const o = JSON.parse(sessionStorage.getItem(CACHE_KEY));
+    return (o && o.pin && Array.isArray(o.data) && o.data.length) ? o : null;
+  }catch(e){ return null; }
+}
+function clearDataCache(){ try{ sessionStorage.removeItem(CACHE_KEY); }catch(e){} }
+function patchCache(room, field, value, html){
+  for(const r of roomsData){
+    const idx = r.roomL === room ? 0 : (r.roomR === room ? 1 : -1);
+    if(idx < 0) continue;
+    const bed = r.beds[idx];
+    bed[field] = value;
+    if(html !== undefined) bed[field + 'Html'] = html;
+    saveDataCacheSoon();
+    return;
+  }
+}
+
+// ===== Llamadas al Apps Script: con tiempo máximo y respuesta validada =====
+async function callApi(url, options, timeoutMs){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 60000);
+  try{
+    const res = await fetch(url, Object.assign({ keepalive: true }, options || {}, { signal: ctrl.signal }));
+    const txt = await res.text();
+    try{ return JSON.parse(txt); }
+    catch(e){ throw new Error('Google no ha respondido bien (puede estar saturado)'); }
   }catch(err){
-    setStatus('Error al cargar: ' + err.message, 'err');
+    if(err.name === 'AbortError') throw new Error('Tiempo de espera agotado');
+    if(err.message === 'Failed to fetch' || err.message === 'Load failed') throw new Error('Sin conexión con Google');
+    throw err;
+  }finally{
+    clearTimeout(timer);
+  }
+}
+
+let loadPromise = null;
+function loadData(){
+  if(loadPromise) return loadPromise;
+  loadPromise = doLoadData().finally(() => { loadPromise = null; });
+  return loadPromise;
+}
+
+async function doLoadData(){
+  setStatus('Cargando…', '');
+  const pin = getPin();
+  const url = APPS_SCRIPT_URL + '?action=read&pin=' + encodeURIComponent(pin);
+  let json = null, lastErr = null;
+  for(let attempt = 0; attempt < 2 && !json; attempt++){
+    try{ json = await callApi(url, {}, 60000); }
+    catch(err){ lastErr = err; }
+  }
+  if(!json){
+    setStatus('Error al cargar: ' + (lastErr ? lastErr.message : 'desconocido'), 'err');
     return false;
   }
+  if(!json.ok){
+    if(json.error === 'PIN incorrecto'){
+      clearPin(); clearDataCache();
+      roomsData = []; document.getElementById('rooms').replaceChildren();
+      showLock('PIN incorrecto. Inténtalo de nuevo.');
+      return false;
+    }
+    setStatus('Error al cargar: ' + (json.error || 'desconocido'), 'err');
+    return false;
+  }
+  hideLock();
+  roomsData = json.data;
+  saveDataCache();
+  if(isUserBusy()){
+    setStatus('Actualizado (no se repinta mientras editas; pulsa ↻ al terminar)', 'ok');
+  } else {
+    render();
+    setStatus('Actualizado', 'ok');
+  }
+  document.getElementById('lastSync').textContent = 'Última actualización: ' + new Date().toLocaleTimeString('es-ES');
+  if(pending.size) flushQueue();
+  return true;
+}
+
+function isUserBusy(){
+  if(pending.size || saving) return true;
+  const a = document.activeElement;
+  return !!(a && a !== document.body && document.getElementById('rooms').contains(a));
 }
 
 function showLock(errMsg){
   document.getElementById('lockScreen').classList.remove('hidden');
   document.getElementById('lockErr').textContent = errMsg || '';
   const input = document.getElementById('pinInput');
+  const btn = document.getElementById('btnUnlock');
+  input.disabled = false; btn.disabled = false; btn.textContent = 'Entrar';
   input.value = '';
   setTimeout(() => input.focus(), 50);
 }
@@ -323,30 +469,41 @@ function hideLock(){ document.getElementById('lockScreen').classList.add('hidden
 async function tryUnlock(){
   const pin = document.getElementById('pinInput').value.trim();
   if(!pin){ return; }
-  sessionStorage.setItem('relevoPin', pin);
+  setPin(pin);
   document.getElementById('lockErr').textContent = '';
 
   const btn = document.getElementById('btnUnlock');
   const pinInputEl = document.getElementById('pinInput');
-  const originalLabel = btn.textContent;
   btn.disabled = true;
   pinInputEl.disabled = true;
   btn.textContent = 'Entrando…';
 
+  // Copia rápida: solo si el PIN tecleado es el mismo que validó esos datos
+  // en esta pestaña. Se pinta al instante y se refresca en segundo plano.
+  const cached = loadDataCache();
+  if(cached && cached.pin === pin && !roomsData.length){
+    roomsData = cached.data;
+    render();
+    hideLock();
+    document.getElementById('lastSync').textContent = 'Datos de las ' + new Date(cached.t).toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'}) + ' (actualizando…)';
+  }
+
   const success = await loadData();
 
-  if(success){
-    hideLock();
-  } else {
-    btn.disabled = false;
+  if(!success){
     pinInputEl.disabled = false;
-    btn.textContent = originalLabel;
+    btn.disabled = false;
+    btn.textContent = 'Entrar';
+    const lockVisible = !document.getElementById('lockScreen').classList.contains('hidden');
+    if(lockVisible && !document.getElementById('lockErr').textContent){
+      document.getElementById('lockErr').textContent = 'No se pudo conectar. Inténtalo de nuevo.';
+    }
   }
 }
 
 document.getElementById('btnUnlock').addEventListener('click', tryUnlock);
 document.getElementById('pinInput').addEventListener('keydown', (e) => { if(e.key === 'Enter') tryUnlock(); });
-document.getElementById('btnRefresh').addEventListener('click', loadData);
+document.getElementById('btnRefresh').addEventListener('click', () => loadData());
 
 function setStatus(msg, cls){
   const el = document.getElementById('status');
@@ -356,7 +513,13 @@ function setStatus(msg, cls){
 
 function render(){
   const main = document.getElementById('rooms');
-  main.innerHTML = '';
+  // conservar qué habitaciones estaban desmarcadas para imprimir
+  const unchecked = new Set();
+  main.querySelectorAll('.room').forEach(r => {
+    const chk = r.querySelector('.printChk');
+    if(chk && !chk.checked) unchecked.add(r.dataset.roomL);
+  });
+  const frag = document.createDocumentFragment();
   roomsData.forEach(room => {
     const div = document.createElement('div');
     div.className = 'room';
@@ -364,7 +527,7 @@ function render(){
 
     const head = document.createElement('div');
     head.className = 'room-head';
-    head.innerHTML = `<label><input type="checkbox" class="printChk" checked> Hab. ${room.roomL.replace(/[PV]$/,'')}</label>`;
+    head.innerHTML = `<label><input type="checkbox" class="printChk" ${unchecked.has(room.roomL) ? '' : 'checked'}> Hab. ${room.roomL.replace(/[PV]$/,'')}</label>`;
     div.appendChild(head);
 
     const bedsWrap = document.createElement('div');
@@ -375,8 +538,9 @@ function render(){
       bedsWrap.appendChild(renderBed(roomCode, bedLetter, bed));
     });
     div.appendChild(bedsWrap);
-    main.appendChild(div);
+    frag.appendChild(div);
   });
+  main.replaceChildren(frag);
 }
 
 function renderBed(roomCode, bedLetter, bed){
@@ -407,18 +571,24 @@ function renderBed(roomCode, bedLetter, bed){
   row3.className = 'row3';
   row3.appendChild(makeField(roomCode, 'viaTipo', bed.viaTipo));
   row3.appendChild(makeField(roomCode, 'viaFecha', bed.viaFecha));
+  // El O2 está entre la fecha de la vía y el SV; su valor se guarda en OTROS ("O2: GN")
+  const otrosBox = makeField(roomCode, 'otros', bed.otros, bed.otrosHtml);
+  const o2Box = makeO2Field(roomCode, bed, otrosBox.querySelector('.rich-field'));
+  row3.appendChild(o2Box);
+  const litrosBox = makeLitrosField(roomCode, bed, o2Box);
+  if(litrosBox) row3.appendChild(litrosBox); else row3.classList.add('sin-litros');
   row3.appendChild(makeSvField(roomCode, bed.svFechaExtra, bed.svCheck));
   wrap.appendChild(row3);
 
   wrap.appendChild(makeField(roomCode, 'pte', bed.pte, bed.pteHtml));
-  wrap.appendChild(makeField(roomCode, 'otros', bed.otros, bed.otrosHtml));
+  wrap.appendChild(otrosBox);
 
   return wrap;
 }
 
 function parseSvValue(raw){
   raw = (raw || '').toString().trim();
-  if(/^control\s*de\s*diuresis$/i.test(raw) || /^control\s*de\s*diur[eé]sis$/i.test(raw)) return { fecha: '', tipo: '', cd: true };
+  if(/^control\s*(de\s*)?diur[eé]sis$/i.test(raw)) return { fecha: '', tipo: '', cd: true };
   const m = raw.match(/^(.*?)\s*\(([^)]*)\)\s*$/);
   if(m) return { fecha: m[1].trim(), tipo: m[2].trim(), cd: false };
   return { fecha: raw, tipo: '', cd: false };
@@ -475,7 +645,7 @@ function makeSvField(roomCode, rawValue, checkValue){
   function trigger(){
     box.classList.add('dirty'); box.classList.remove('saved');
     scheduleSave(roomCode, 'svCheck', svCheckbox.checked, box);
-    const valor = cdCheckbox.checked ? 'Control de diuresis' : composeSvValue(dateInput.value, svCheckbox.checked ? 'Implantación' : 'Extracción');
+    const valor = cdCheckbox.checked ? 'Control diuresis' : composeSvValue(dateInput.value, svCheckbox.checked ? 'Implantación' : 'Extracción');
     scheduleSave(roomCode, 'svFechaExtra', valor, box);
   }
   dateInput.addEventListener('input', trigger);
@@ -522,6 +692,8 @@ function makeField(roomCode, field, value, htmlValue, isRich, grow, isInlineName
 
     box.appendChild(div);
     attachCapacity(div, field, box);
+    if(field === 'pte' || field === 'otros') attachCuartaLineaPequena(div);
+    if(field === 'otros') attachOtrosSelects(div, label);
     return box;
   }
 
@@ -536,7 +708,7 @@ function makeField(roomCode, field, value, htmlValue, isRich, grow, isInlineName
     VIA_TIPOS.forEach(opt => {
       const o = document.createElement('option');
       o.value = opt; o.textContent = opt || '—';
-      if(String(value).toUpperCase() === opt.toUpperCase()) o.selected = true;
+      if(norm(VIA_ANTIGUAS[norm(value)] || value) === norm(opt)) o.selected = true;
       input.appendChild(o);
     });
     applyViaColor(input);
@@ -562,6 +734,203 @@ function makeField(roomCode, field, value, htmlValue, isRich, grow, isInlineName
   }
 
   box.appendChild(input);
+  return box;
+}
+
+// Desplegables de OTROS (dieta y O2). Cada uno escribe una línea "<Prefijo>: <tipo>"
+// dentro del propio texto de OTROS, en letra pequeña (11 pt en el Sheet). Si ya había
+// una línea de ese tipo, la sustituye; si no, la añade al principio.
+function attachOtrosSelects(div, label){
+  label.classList.add('otros-label');
+  const wrap = document.createElement('span');
+  wrap.className = 'otros-selects';
+  label.appendChild(wrap);
+  attachLineSelect(div, wrap, 'Dieta', 'Dieta', DIETAS, 'Dieta…',
+    'Tipo de dieta (se escribe en OTROS con letra pequeña)');
+}
+
+// Campo O2 de la fila de vía: GN / VMK / Reservorio.
+// - Si la cama tiene celda de O2 en el Sheet (el servidor envía el campo "o2"), se guarda ahí.
+// - Si no (camas V, de momento), se escribe como línea "O2: <tipo>" dentro de OTROS.
+function makeO2Field(roomCode, bed, otrosDiv){
+  const box = document.createElement('div');
+  box.className = 'field';
+  const label = document.createElement('label');
+  label.textContent = 'O2';
+  box.appendChild(label);
+
+  if(!Object.prototype.hasOwnProperty.call(bed, 'o2')){
+    attachLineSelect(otrosDiv, box, 'O2', '[O0]2', O2_TIPOS, '—',
+      'Oxígeno: GN, VMK o reservorio (se guarda en OTROS con letra pequeña)', 'o2-select');
+    return box;
+  }
+
+  const select = document.createElement('select');
+  select.className = 'o2-select';
+  const actual = String(bed.o2 || '').trim();
+  const opciones = [''].concat(O2_TIPOS);
+  if(actual && !opciones.some(o => norm(o) === norm(actual))) opciones.push(actual);   // no perder un valor raro del Sheet
+  opciones.forEach(opt => {
+    const o = document.createElement('option');
+    o.value = opt; o.textContent = opt || '—';
+    if(norm(actual) === norm(opt)) o.selected = true;
+    select.appendChild(o);
+  });
+  let lastSaved = select.value;
+  select.classList.toggle('con-valor', !!select.value);
+  select.addEventListener('change', () => {
+    const val = select.value;
+    select.classList.toggle('con-valor', !!val);
+    box.classList.add('dirty'); box.classList.remove('saved', 'error');
+    scheduleSave(roomCode, 'o2', val, box,
+      () => { lastSaved = val; },
+      () => { select.value = lastSaved; select.classList.toggle('con-valor', !!lastSaved); });
+  });
+  box.appendChild(select);
+  return box;
+}
+
+// Selector que escribe una línea "<Prefijo>: <tipo>" dentro del propio texto de OTROS,
+// en letra pequeña (11 pt en el Sheet). Si ya había una línea de ese tipo, la sustituye;
+// si no, la añade al principio. Lo usan la dieta (cabecera de OTROS) y el O2 de las camas
+// que todavía no tienen celda propia de O2.
+function attachLineSelect(div, host, prefijo, prefijoPatron, opciones, placeholder, title, cls){
+  const select = document.createElement('select');
+  select.className = cls || 'dieta-select';
+  select.title = title;
+  const blank = document.createElement('option');
+  blank.value = ''; blank.textContent = placeholder;
+  select.appendChild(blank);
+  opciones.forEach(d => {
+    const o = document.createElement('option');
+    o.value = d; o.textContent = d;
+    select.appendChild(o);
+  });
+  host.appendChild(select);
+
+  function findLinea(){
+    const re = lineaRegex(prefijoPatron, opciones);
+    const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT);
+    let n;
+    while((n = walker.nextNode())){
+      const m = re.exec(n.textContent);
+      if(m) return { node: n, match: m };
+    }
+    const mAll = re.exec(div.textContent);
+    return mAll ? { node: null, match: mAll } : null;   // partida en varios tramos de formato
+  }
+  function opcionDe(m){
+    const k = norm(m[1]);
+    return opciones.find(d => norm(d) === k) || '';
+  }
+  function sync(){
+    const f = findLinea();
+    select.value = f ? opcionDe(f.match) : '';
+    select.classList.toggle('con-valor', !!select.value);
+  }
+  function smallFont(text){
+    const el = document.createElement('font');
+    el.setAttribute('size', '1');
+    el.textContent = text;
+    return el;
+  }
+
+  select.addEventListener('change', () => {
+    const wanted = select.value;
+    const f = findLinea();
+    if(f && !f.node){
+      sync();
+      setStatus('La línea de ' + prefijo + ' está partida en varios formatos dentro de OTROS: edítala a mano', 'err');
+      return;
+    }
+    const newText = wanted ? prefijo + ': ' + wanted : '';
+    if(f){
+      const parent = f.node.parentNode;
+      const whole = f.match.index === 0 && f.match[0].length === f.node.textContent.length;
+      if(newText && whole && parent !== div && parent.nodeName === 'FONT' &&
+         parent.getAttribute('size') === '1' && parent.textContent === f.node.textContent){
+        f.node.textContent = newText;            // ya era una línea en letra pequeña: solo cambia el texto
+      } else {
+        const r = document.createRange();
+        r.setStart(f.node, f.match.index);
+        r.setEnd(f.node, f.match.index + f.match[0].length);
+        r.deleteContents();
+        if(newText){
+          r.insertNode(smallFont(newText));
+        } else if(!f.node.textContent){
+          // quitar la línea sin dejar restos: etiquetas vacías ni el salto de línea que la seguía
+          let top = f.node;
+          while(top.parentNode && top.parentNode !== div &&
+                !top.parentNode.textContent && !top.parentNode.querySelector('br')){
+            top = top.parentNode;
+          }
+          const nxt = top.nextSibling;
+          top.remove();
+          if(nxt && nxt.nodeName === 'BR') nxt.remove();
+        }
+      }
+    } else if(newText){
+      if(hasRealText(div.innerHTML)){
+        div.insertBefore(document.createElement('br'), div.firstChild);
+        div.insertBefore(smallFont(newText), div.firstChild);
+      } else {
+        div.innerHTML = '';
+        div.appendChild(smallFont(newText));
+      }
+    }
+    div.dispatchEvent(new Event('input', { bubbles: true }));   // guardar + comprobar espacio
+    sync();
+    if(select.value !== wanted) setStatus('No cabe ' + prefijo + ' en OTROS (límite de espacio)', 'err');
+  });
+  div.addEventListener('input', sync);
+  sync();
+}
+
+// Litros de O2: desplegable de 2L a 10L en su propia celda, junto al O2.
+// Se desactiva (y se vacía) cuando el O2 queda en blanco.
+function makeLitrosField(roomCode, bed, o2Box){
+  if(!Object.prototype.hasOwnProperty.call(bed, 'o2Litros')) return null;   // hoja sin celda de litros
+  const quitaEspacios = s => norm(s).replace(/\s+/g, '');
+  const box = document.createElement('div');
+  box.className = 'field';
+  const label = document.createElement('label');
+  label.textContent = 'Litros';
+  box.appendChild(label);
+
+  const select = document.createElement('select');
+  select.className = 'litros-select';
+  const actual = String(bed.o2Litros || '').trim();
+  const opciones = [''].concat(LITROS_TIPOS);
+  if(actual && !opciones.some(o => quitaEspacios(o) === quitaEspacios(actual))) opciones.push(actual);   // no perder un valor raro del Sheet
+  opciones.forEach(opt => {
+    const o = document.createElement('option');
+    o.value = opt; o.textContent = opt || '—';
+    if(actual && quitaEspacios(actual) === quitaEspacios(opt)) o.selected = true;
+    select.appendChild(o);
+  });
+  box.appendChild(select);
+
+  const o2Select = o2Box.querySelector('select');
+  let lastSaved = select.value;
+  function actualizar(){
+    const hayO2 = !!(o2Select && o2Select.value);
+    select.disabled = !hayO2 && !select.value;
+    select.classList.toggle('con-valor', !!select.value);
+  }
+  function guardar(val){
+    box.classList.add('dirty'); box.classList.remove('saved', 'error');
+    scheduleSave(roomCode, 'o2Litros', val, box,
+      () => { lastSaved = val; },
+      () => { select.value = lastSaved; actualizar(); });
+  }
+  select.addEventListener('change', () => { actualizar(); guardar(select.value); });
+  if(o2Select){
+    o2Select.addEventListener('change', () => {
+      if(!o2Select.value && select.value){ select.value = ''; guardar(''); }   // sin O2 no hay litros
+      actualizar();
+    });
+  }
+  actualizar();
   return box;
 }
 
@@ -631,10 +1000,14 @@ function makeEspecialidadSelect(roomCode, value){
     select.appendChild(o);
   });
   applyEspecialidadColor(select);
+  let lastSaved = select.value;
   select.addEventListener('change', () => {
     applyEspecialidadColor(select);
-    select.classList.add('dirty'); select.classList.remove('saved');
-    scheduleSave(roomCode, 'especialidad', select.value, select);
+    select.classList.add('dirty'); select.classList.remove('saved', 'error');
+    const val = select.value;
+    scheduleSave(roomCode, 'especialidad', val, select,
+      () => { lastSaved = val; },
+      () => { select.value = lastSaved; applyEspecialidadColor(select); });
   });
   return select;
 }
@@ -648,6 +1021,7 @@ function applyEspecialidadColor(select){
 function applyViaColor(select){
   const color = VIA_COLORS[select.value.toUpperCase()];
   select.style.backgroundColor = color || '';
+  select.classList.toggle('combinada', /\+|salin/i.test(select.value));
 }
 
 function enforceDdMm(el){
@@ -661,34 +1035,146 @@ function enforceDdMm(el){
   });
 }
 
-function scheduleSave(roomCode, field, value, box){
-  const key = roomCode + '|' + field;
-  clearTimeout(saveTimers[key]);
-  saveTimers[key] = setTimeout(() => saveField(roomCode, field, value, box), 700);
+// ===== GUARDADO AUTOMÁTICO: cola con reintentos =====
+// - Un solo envío a la vez (así no se pisan ni se saturan los candados de Google)
+// - Los cambios pendientes se agrupan en una sola petición
+// - Si falla la conexión, se reintenta solo; el campo sigue en naranja hasta guardarse
+// - Si falla UN campo concreto (p. ej. un error de la celda), se marca en rojo
+//   con el motivo y los demás se guardan igual
+const SAVE_DEBOUNCE_MS = 700;
+const MAX_TRIES = 5;
+const pending = new Map();   // clave "hab|campo" -> cambio pendiente
+let saving = false;
+let saveSeq = 0;
+const failedByKey = new Map();   // campos que NO se han podido guardar -> motivo
+
+function queueSave(item){
+  const key = item.room + '|' + item.field;
+  const old = pending.get(key);
+  if(old && old.timer) clearTimeout(old.timer);
+  failedByKey.delete(key);
+  item.key = key; item.tries = 0; item.ready = false; item.seq = ++saveSeq;
+  if(item.box){ item.box.classList.add('dirty'); item.box.classList.remove('saved', 'error'); }
+  item.timer = setTimeout(() => { item.timer = null; item.ready = true; flushQueue(); }, SAVE_DEBOUNCE_MS);
+  pending.set(key, item);
 }
 
-async function saveField(roomCode, field, value, box){
+function scheduleSave(roomCode, field, value, box, onOk, onFail){
+  queueSave({ kind: 'plain', room: roomCode, field, value, box, onOk, onFail });
+}
+function scheduleSaveRich(div, box){
+  queueSave({ kind: 'rich', room: div.dataset.room, field: div.dataset.field, div, box });
+}
+
+function buildUpdate(item){
+  if(item.kind === 'rich'){
+    const { text, runs } = extractRuns(item.div);
+    item.sentText = text;
+    item.sentHtml = item.div.innerHTML;
+    return {
+      rich: true, room: item.room, field: item.field, text,
+      runs: runs.map(r => ({
+        start: r.start, end: r.end, bold: r.bold,
+        size: r.size === 'large' ? 14 : r.size === 'small' ? 11 : null
+      }))
+    };
+  }
+  return { room: item.room, field: item.field, value: item.value };
+}
+
+function flushNow(){
+  pending.forEach(i => { if(i.timer){ clearTimeout(i.timer); i.timer = null; } i.ready = true; });
+  flushQueue();
+}
+
+async function flushQueue(){
+  if(saving) return;
+  const batch = Array.from(pending.values()).filter(i => i.ready);
+  if(!batch.length) return;
+  saving = true;
+  batch.forEach(i => pending.delete(i.key));
   setStatus('Guardando…', 'saving');
+
+  let results = null, fatalErr = null, pinProblem = false;
   try{
-    const res = await fetch(APPS_SCRIPT_URL, {
+    const json = await callApi(APPS_SCRIPT_URL, {
       method: 'POST',
       headers: {'Content-Type': 'text/plain;charset=utf-8'},
-      body: JSON.stringify({ action:'write', room: roomCode, field, value, pin: getPin() })
-    });
-    const json = await res.json();
-    if(!json.ok){
-      if(json.error === 'PIN incorrecto'){
-        sessionStorage.removeItem('relevoPin');
-        showLock('Tu sesión ha caducado. Vuelve a introducir el PIN.');
-      }
-      throw new Error(json.error || 'Error al guardar');
+      body: JSON.stringify({ action: 'writeMany', updates: batch.map(buildUpdate), pin: getPin() })
+    }, 60000);
+    if(json.ok){
+      results = json.results || [];
+    } else if(json.error === 'PIN incorrecto'){
+      pinProblem = true;
+    } else if(json.error === 'Acción POST desconocida'){
+      fatalErr = new Error('Falta publicar la nueva versión del Apps Script (code.gs)');
+      fatalErr.permanent = true;
+    } else {
+      fatalErr = new Error(json.error || 'Error al guardar');
     }
-    box.classList.remove('dirty'); box.classList.add('saved');
-    setStatus('Guardado ✓', 'ok');
-  }catch(err){
-    setStatus('Error al guardar: ' + err.message, 'err');
+  }catch(err){ fatalErr = err; }
+
+  let retry = false;
+  const failed = [];
+  batch.forEach((item, idx) => {
+    const newer = pending.get(item.key);       // si se editó de nuevo mientras tanto, manda lo nuevo
+    const r = results ? results[idx] : null;
+    if(r && r.ok){
+      failedByKey.delete(item.key);
+      if(item.kind === 'rich') patchCache(item.room, item.field, item.sentText, item.sentHtml);
+      else patchCache(item.room, item.field, item.value);
+      if(!newer && item.box){ item.box.classList.remove('dirty', 'error'); item.box.classList.add('saved'); }
+      if(!newer && item.onOk) item.onOk();
+      return;
+    }
+    if(newer) return;
+    if(r && !r.ok){                              // fallo concreto de ese campo: no se reintenta
+      if(item.box){ item.box.classList.remove('dirty', 'saved'); item.box.classList.add('error'); }
+      failed.push(r.error || 'Error al guardar'); failedByKey.set(item.key, failed[failed.length-1]);
+      if(item.onFail) item.onFail();      // el selector vuelve al valor que SÍ está en el Sheet
+      return;
+    }
+    // fallo de toda la petición (conexión, candado ocupado, PIN...)
+    if(pinProblem || (!fatalErr.permanent && ++item.tries < MAX_TRIES)){
+      item.ready = true; pending.set(item.key, item); retry = true;
+    } else {
+      if(item.box){ item.box.classList.remove('dirty', 'saved'); item.box.classList.add('error'); }
+      failed.push(fatalErr.message); failedByKey.set(item.key, fatalErr.message);
+    }
+  });
+
+  saving = false;
+
+  if(pinProblem){
+    clearPin();
+    showLock('Tu sesión ha caducado. Vuelve a introducir el PIN (tus cambios se guardarán al entrar).');
+    return;
+  }
+  if(failed.length){
+    setStatus('NO guardado: ' + failed[0], 'err');
+  } else if(retry){
+    setStatus('Sin conexión con Google; reintentando…', 'err');
+  } else if(!pending.size){
+    // el resto de cambios SÍ se guardan; avisamos de los campos que fallaron antes
+    setStatus(failedByKey.size
+      ? 'Guardado ✓ · ⚠ ' + failedByKey.size + ' campo(s) sin guardar (en rojo)'
+      : 'Guardado ✓', failedByKey.size ? 'err' : 'ok');
+  }
+  if(retry){
+    const tries = Math.max(...Array.from(pending.values()).map(i => i.tries), 1);
+    setTimeout(flushQueue, Math.min(2000 * tries, 10000));
+  } else if(Array.from(pending.values()).some(i => i.ready)){
+    flushQueue();
   }
 }
+
+// Guardar de inmediato al salir de la pestaña/app, al cerrar o al volver la conexión
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') flushNow(); });
+window.addEventListener('pagehide', flushNow);
+window.addEventListener('online', flushNow);
+window.addEventListener('beforeunload', (e) => {
+  if(pending.size || saving){ flushNow(); e.preventDefault(); e.returnValue = ''; }
+});
 
 // ===== ESCALADO DE CAPACIDAD Y LÍMITE DE SALTOS DE LÍNEA =====
 const SIZE_PX = { small: 11, normal: 13, large: 14 };
@@ -780,6 +1266,7 @@ function attachOverflowGuard(div, box){
   const counter = document.createElement('div');
   counter.className = 'char-counter';
   let lastValidHtml = div.innerHTML;
+  let lastH = 0;
 
   function fits(){
     return div.scrollHeight <= div.clientHeight + 1; // +1px de margen por redondeo
@@ -795,8 +1282,13 @@ function attachOverflowGuard(div, box){
     }
   }
 
+  // Si el texto ya venía más largo que la caja, se permite seguir borrando:
+  // solo se bloquea lo que HACE CRECER el contenido por encima de lo anterior.
+  div.addEventListener('focus', () => { lastH = div.scrollHeight; });
+
   div.addEventListener('input', () => {
-    if(!fits()){
+    const h = div.scrollHeight;
+    if(!fits() && h > lastH){
       div.innerHTML = lastValidHtml;
 
       const range = document.createRange();
@@ -810,11 +1302,139 @@ function attachOverflowGuard(div, box){
       return;
     }
     lastValidHtml = div.innerHTML;
+    lastH = h;
     updateCounter();
   });
 
   updateCounter();
   box.appendChild(counter);
+}
+
+// ===== 4ª LÍNEA EN LETRA PEQUEÑA (PENDIENTE y OTROS) =====
+// En el Sheet caben 3 líneas con letra normal; una cuarta solo se lee entera al imprimir si va con
+// la letra más pequeña de la web. Por eso, en cuanto el texto llega a una 4ª línea (por salto de
+// línea o porque el texto ajusta), todo lo que cae en esa línea pasa automáticamente a letra
+// pequeña. Si luego el texto vuelve a ocupar 3 líneas o menos, recupera su tamaño original.
+const LINEA_PEQUENA = 4;
+
+function attachCuartaLineaPequena(div){
+  let ocupado = false;
+  div.addEventListener('input', () => {
+    if(ocupado) return;
+    ocupado = true;
+    try{
+      const caret = getCaretOffset(div);
+      const quitado = quitarForzado(div);
+      const inicio = inicioDeLinea(div, LINEA_PEQUENA);
+      const puesto = inicio >= 0 ? forzarPequena(div, inicio) : false;
+      if((quitado || puesto) && caret !== null) setCaretOffset(div, caret);
+    } finally { ocupado = false; }
+  });
+}
+
+// Desplazamiento (en caracteres de texto) donde empieza la línea n (1 = primera), o -1 si no existe.
+// Una línea nueva empieza tras un salto (<br>, bloque o \n) o cuando el texto vuelve al margen izquierdo.
+// Los bloques vacíos que crea el navegador sin contenido no cuentan como línea.
+function inicioDeLinea(div, n){
+  const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const range = document.createRange();
+  let linea = 1, offset = 0, prevLeft = null, alInicio = true, empezado = false, pendiente = false, node;
+  function salto(){ linea++; prevLeft = null; alInicio = true; }
+  function aplicarPendiente(){ if(pendiente){ salto(); pendiente = false; } }
+  while((node = walker.nextNode())){
+    if(node.nodeType === Node.ELEMENT_NODE){
+      const tag = node.nodeName;
+      if(tag === 'BR'){
+        aplicarPendiente();
+        const p = node.parentNode;
+        const marcador = p !== div && (p.nodeName === 'DIV' || p.nodeName === 'P') && p.childNodes.length === 1;
+        if(!marcador) salto();           // salto dentro del contenido
+        empezado = true;
+      } else if((tag === 'DIV' || tag === 'P') && empezado){
+        pendiente = true;                // se cuenta como línea nueva solo si tiene contenido
+      }
+      continue;
+    }
+    const t = node.textContent;
+    for(let i = 0; i < t.length; i++){
+      if(t[i] === '\n'){ aplicarPendiente(); salto(); empezado = true; offset++; continue; }
+      range.setStart(node, i); range.setEnd(node, i + 1);
+      const rc = range.getClientRects()[0];
+      if(!rc){ offset++; continue; }
+      aplicarPendiente();
+      empezado = true;
+      if(!alInicio && prevLeft !== null && rc.left < prevLeft - 0.5) linea++;   // salto por ajuste de línea
+      alInicio = false; prevLeft = rc.left;
+      if(linea === n) return offset;
+      offset++;
+    }
+  }
+  return -1;
+}
+
+// Quita la letra pequeña puesta automáticamente (el texto recupera el tamaño que tenía)
+function quitarForzado(div){
+  const forzados = div.querySelectorAll('font[data-f4]');
+  if(!forzados.length) return false;
+  forzados.forEach(f => {
+    while(f.firstChild) f.parentNode.insertBefore(f.firstChild, f);
+    f.remove();
+  });
+  div.normalize();
+  return true;
+}
+
+// Pone en letra pequeña todo el texto desde el carácter `inicio` hasta el final. Cada trozo de
+// texto se envuelve por separado, sin partir ni mover los bloques del campo.
+function forzarPequena(div, inicio){
+  const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT);
+  const nodos = [];
+  let n;
+  while((n = walker.nextNode())) nodos.push(n);
+  let acc = 0, hecho = false;
+  nodos.forEach(nodo => {
+    const len = nodo.textContent.length;
+    if(acc + len > inicio){
+      const objetivo = inicio > acc ? nodo.splitText(inicio - acc) : nodo;
+      if(objetivo.textContent.length){
+        const w = document.createElement('font');
+        w.setAttribute('size', '1');
+        w.setAttribute('data-f4', '1');
+        objetivo.parentNode.replaceChild(w, objetivo);
+        w.appendChild(objetivo);
+        hecho = true;
+      }
+    }
+    acc += len;
+  });
+  return hecho;
+}
+
+function getCaretOffset(div){
+  const sel = window.getSelection();
+  if(!sel || !sel.rangeCount) return null;
+  const r = sel.getRangeAt(0);
+  if(!div.contains(r.startContainer)) return null;
+  const pre = document.createRange();
+  pre.selectNodeContents(div);
+  pre.setEnd(r.startContainer, r.startOffset);
+  return pre.toString().length;
+}
+
+function setCaretOffset(div, off){
+  const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT);
+  let acc = 0, node, dest = null;
+  while((node = walker.nextNode())){
+    const len = node.textContent.length;
+    if(off <= acc + len){ dest = { node, pos: off - acc }; break; }
+    acc += len;
+  }
+  const r = document.createRange();
+  if(dest) r.setStart(dest.node, dest.pos);
+  else { r.selectNodeContents(div); r.collapse(false); }
+  r.collapse(true);
+  const sel = window.getSelection();
+  sel.removeAllRanges(); sel.addRange(r);
 }
 
 function extractRuns(root){
@@ -871,47 +1491,6 @@ function extractRuns(root){
     }
   });
   return { text, runs: merged };
-}
-
-function scheduleSaveRich(div, box){
-  const key = div.dataset.room + '|' + div.dataset.field;
-  clearTimeout(saveTimers[key]);
-  saveTimers[key] = setTimeout(() => saveRichField(div, box), 700);
-}
-
-async function saveRichField(div, box){
-  const { text, runs } = extractRuns(div);
-  const payload = {
-    action: 'writeRich',
-    room: div.dataset.room,
-    field: div.dataset.field,
-    text,
-    runs: runs.map(r => ({
-      start: r.start, end: r.end, bold: r.bold,
-      size: r.size === 'large' ? 14 : r.size === 'small' ? 11 : null
-    })),
-    pin: getPin()
-  };
-  setStatus('Guardando…', 'saving');
-  try{
-    const res = await fetch(APPS_SCRIPT_URL, {
-      method: 'POST',
-      headers: {'Content-Type': 'text/plain;charset=utf-8'},
-      body: JSON.stringify(payload)
-    });
-    const json = await res.json();
-    if(!json.ok){
-      if(json.error === 'PIN incorrecto'){
-        sessionStorage.removeItem('relevoPin');
-        showLock('Tu sesión ha caducado. Vuelve a introducir el PIN.');
-      }
-      throw new Error(json.error || 'Error al guardar');
-    }
-    if(box){ box.classList.remove('dirty'); box.classList.add('saved'); }
-    setStatus('Guardado ✓', 'ok');
-  }catch(err){
-    setStatus('Error al guardar: ' + err.message, 'err');
-  }
 }
 
 // ===== BARRA FLOTANTE DE FORMATO =====
@@ -978,11 +1557,9 @@ document.querySelectorAll('.quick-range').forEach(btn => {
       if(inRange && !firstMatch) firstMatch = roomEl;
     });
 
-    // Marcar visualmente qué botón de rango está activo
     document.querySelectorAll('.quick-range').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
 
-    // Ir directamente a la primera habitación de ese rango
     if(firstMatch){
       firstMatch.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -1013,7 +1590,12 @@ document.getElementById('btnPrintSheets').addEventListener('click', async () => 
   }
 });
 
-if(getPin()){ loadData(); } else { showLock(); }
+function boot(){
+  // Siempre empieza por la pantalla del PIN; no se muestra ningún dato antes.
+  clearPin();
+  showLock();
+}
+boot();
 </script>
 </body>
 </html>
